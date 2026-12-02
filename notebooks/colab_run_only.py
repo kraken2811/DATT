@@ -12,25 +12,28 @@ def source_git(*args):
     return r.stdout.strip()
 
 if not ROOT.exists():
-    r = subprocess.run(['git', 'clone', '--branch', 'dev', 'https://github.com/kraken2811/DATT.git', str(ROOT)], capture_output=True, timeout=180)
+    r = subprocess.run(['git', 'clone', '--branch', 'main', 'https://github.com/kraken2811/DATT.git', str(ROOT)], capture_output=True, timeout=180)
     if r.returncode:
         raise RuntimeError('Clone failed; no existing files deleted.')
 if not (ROOT / '.git').is_dir():
     raise RuntimeError('/content/DATT is not a Git checkout; existing files preserved.')
 if source_git('status', '--porcelain'):
     raise RuntimeError('Checkout has changes; preserve/review them before updating.')
-source_git('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
-if source_git('rev-parse', 'origin/dev') != APPROVED_COMMIT:
-    raise RuntimeError('origin/dev changed since verification; review and verify the new commit before deployment.')
+source_git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+if source_git('rev-parse', 'origin/main') != APPROVED_COMMIT:
+    raise RuntimeError('origin/main changed since verification; review and verify the new commit before deployment.')
 if source_git('rev-parse', 'HEAD') != APPROVED_COMMIT:
-    r = subprocess.run(['git', 'merge-base', '--is-ancestor', 'HEAD', 'origin/dev'], cwd=ROOT, capture_output=True)
+    r = subprocess.run(['git', 'merge-base', '--is-ancestor', 'HEAD', 'origin/main'], cwd=ROOT, capture_output=True)
     if r.returncode:
         raise RuntimeError('Checkout diverged; no reset performed.')
     r = subprocess.run([sys.executable, 'scripts/datt.py', 'stop', '--timeout', '120'], cwd=ROOT, capture_output=True, timeout=150)
     if r.returncode:
         raise RuntimeError('Could not stop the owned service safely; source preserved.')
-    source_git('switch', 'dev')
-    source_git('merge', '--ff-only', 'origin/dev')
+    if source_git('branch', '--list', 'main'):
+        source_git('switch', 'main')
+    else:
+        source_git('switch', '-c', 'main', 'origin/main')
+    source_git('merge', '--ff-only', 'origin/main')
 print('SOURCE_COMMIT=' + source_git('rev-parse', 'HEAD'))
 
 # %% 2. Dependencies and frontend, preserving the installed CUDA stack
@@ -136,9 +139,9 @@ def configuration_signature():
                    or k in ('GOOGLE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'))
     return hashlib.sha256(json.dumps([(k, os.environ[k]) for k in names]).encode()).hexdigest()
 
-source_git('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
-require_ready(source_git('rev-parse', 'HEAD') == source_git('rev-parse', 'origin/dev') == APPROVED_COMMIT,
-              'Source changed; review the latest dev and rerun from cell 1.')
+source_git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+require_ready(source_git('rev-parse', 'HEAD') == source_git('rev-parse', 'origin/main') == APPROVED_COMMIT,
+              'Source changed; review the latest main and rerun from cell 1.')
 require_ready(not source_git('status', '--porcelain'), 'Checkout changed; review before startup.')
 auth_probe = '''import json
 from src.agent.api.auth import validate_auth_configuration, configured_auth_secret
@@ -202,8 +205,8 @@ import json, sys, subprocess, time, requests
 START_READY = None
 require_ready(DEPLOYMENT is not None and DEPLOYMENT['configuration'] == configuration_signature(),
               'Run configuration and preflight cells first; configuration changed.')
-source_git('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
-require_ready(source_git('rev-parse', 'HEAD') == source_git('rev-parse', 'origin/dev') == DEPLOYMENT['commit']
+source_git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+require_ready(source_git('rev-parse', 'HEAD') == source_git('rev-parse', 'origin/main') == DEPLOYMENT['commit']
               and not source_git('status', '--porcelain'), 'Source changed after preflight; rerun from cell 1.')
 owner_probe = '''import json
 from src.ops import process

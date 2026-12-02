@@ -50,7 +50,7 @@ def refresh_source(root, remote):
         return result.stdout.strip()
 
     if not root.exists():
-        result = subprocess.run(['git', 'clone', '--branch', 'dev', remote, str(root)],
+        result = subprocess.run(['git', 'clone', '--branch', 'main', remote, str(root)],
                                 capture_output=True, text=True, timeout=180)
         if result.returncode:
             raise RuntimeError('Direct source clone failed. Partial checkout preserved for inspection.')
@@ -60,22 +60,28 @@ def refresh_source(root, remote):
             raise RuntimeError('Existing source directory is not a Git checkout; no files replaced.')
         if git('status', '--porcelain', '--untracked-files=no'):
             raise RuntimeError('Tracked local changes exist; commit/stash before updating. No changes discarded.')
-        git('fetch', remote, 'refs/heads/dev:refs/remotes/origin/dev')
+        git('fetch', remote, 'refs/heads/main:refs/remotes/origin/main')
         local = git('rev-parse', 'HEAD')
-        target = git('rev-parse', 'origin/dev')
+        target = git('rev-parse', 'origin/main')
         ancestor = subprocess.run(['git', 'merge-base', '--is-ancestor', local, target], cwd=root,
                                   capture_output=True, text=True, timeout=30)
         if ancestor.returncode:
-            raise RuntimeError('Checkout diverges from dev; no reset performed.')
+            raise RuntimeError('Checkout diverges from main; no reset performed.')
         if local != target:
             stop = subprocess.run([sys.executable, str(root / 'scripts/datt.py'), 'stop', '--timeout', '120'],
                                   cwd=root, capture_output=True, text=True, timeout=150)
             if stop.returncode:
                 raise RuntimeError('Owned service could not stop safely; source unchanged.')
-            git('switch', 'dev')
-            git('merge', '--ff-only', 'origin/dev')
-        elif git('branch', '--show-current') != 'dev':
-            git('switch', 'dev')
+            if git('branch', '--list', 'main'):
+                git('switch', 'main')
+            else:
+                git('switch', '-c', 'main', 'origin/main')
+            git('merge', '--ff-only', 'origin/main')
+        elif git('branch', '--show-current') != 'main':
+            if git('branch', '--list', 'main'):
+                git('switch', 'main')
+            else:
+                git('switch', '-c', 'main', 'origin/main')
         print('SOURCE_DIRECT_REFRESH=PASS')
     git('remote', 'set-url', 'origin', remote)
     revision = git('rev-parse', 'HEAD')

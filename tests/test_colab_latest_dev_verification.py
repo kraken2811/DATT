@@ -25,9 +25,9 @@ def deployment(tmp_path):
               APPROVED_SOURCE_COMMIT=APPROVED, RESULT={'stages': {'environment': 'PASS'}},
               DATABASE_IDENTITY_CONFIRMED=True, RECOVERY_POINT_CONFIRMED=True)
     responses = {('rev-parse', '--show-toplevel'): str(checkout), ('rev-parse', 'HEAD'): 'b' * 40,
-        ('branch', '--show-current'): 'dev', ('remote', 'get-url', 'origin'): ns['REMOTE'],
-        ('status', '--short'): '', ('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev'): '',
-        ('rev-parse', 'origin/dev'): APPROVED}
+        ('branch', '--show-current'): 'main', ('remote', 'get-url', 'origin'): ns['REMOTE'],
+        ('status', '--short'): '', ('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main'): '',
+        ('rev-parse', 'origin/main'): APPROVED}
     ns['git'] = Mock(side_effect=lambda *args: responses[args])
     for name in ('command', 'cli', 'occupied'):
         ns[name] = Mock(side_effect=AssertionError('Blocked gate attempted a process/service operation'))
@@ -66,10 +66,10 @@ def test_unapproved_revision_never_fetches_or_deploys(deployment, approved):
 
 def test_latest_dev_mismatch_leaves_owned_service_and_checkout_untouched(deployment):
     ns, responses = deployment
-    responses[('rev-parse', 'origin/dev')] = 'c' * 40
-    with pytest.raises(ns['Blocked'], match='REMOTE_DEV_NOT_APPROVED'):
+    responses[('rev-parse', 'origin/main')] = 'c' * 40
+    with pytest.raises(ns['Blocked'], match='REMOTE_MAIN_NOT_APPROVED'):
         ns['sync_source']()
-    ns['git'].assert_any_call('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
+    ns['git'].assert_any_call('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
     ns['cli'].assert_not_called()
     ns['command'].assert_not_called()
 
@@ -97,7 +97,7 @@ def test_missing_recovery_confirmation_blocks_storage_probe_and_start(deployment
 def test_unknown_listener_is_never_stopped(deployment):
     ns, _ = deployment
     ns['ROOT'] = ns['ROOT'] / 'missing-checkout'
-    ns['command'] = Mock(return_value=type('Process', (), {'returncode': 0, 'stdout': APPROVED + '\trefs/heads/dev'})())
+    ns['command'] = Mock(return_value=type('Process', (), {'returncode': 0, 'stdout': APPROVED + '\trefs/heads/main'})())
     ns['occupied'] = Mock(return_value=True)
     with pytest.raises(ns['Blocked'], match='UNKNOWN_LISTENER'):
         ns['sync_source']()
@@ -126,7 +126,7 @@ def test_source_change_after_tests_prevents_doctor_or_start(deployment, change):
     elif change == 'head':
         responses[('rev-parse', 'HEAD')] = 'b' * 40
     else:
-        responses[('rev-parse', 'origin/dev')] = 'c' * 40
+        responses[('rev-parse', 'origin/main')] = 'c' * 40
     with pytest.raises(ns['Blocked'], match='AFTER_TESTS'):
         ns['start_application']()
     ns['cli'].assert_not_called()

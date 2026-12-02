@@ -15,7 +15,7 @@ def git(root, *args):
 def checkout(tmp_path):
     upstream = tmp_path / 'upstream'
     upstream.mkdir()
-    git(upstream, 'init', '-b', 'dev')
+    git(upstream, 'init', '-b', 'main')
     git(upstream, 'config', 'user.name', 'Fixture')
     git(upstream, 'config', 'user.email', 'fixture@example.invalid')
     (upstream / 'scripts').mkdir()
@@ -49,7 +49,7 @@ def test_fast_forward_stops_owned_service_and_preserves_data(checkout):
     git(upstream, 'commit', '-m', 'update')
     run_source(root)
     assert git(root, 'rev-parse', 'HEAD') == git(upstream, 'rev-parse', 'HEAD')
-    assert git(root, 'branch', '--show-current') == 'dev'
+    assert git(root, 'branch', '--show-current') == 'main'
     assert (root / 'stopped').is_file()
     for name in ('.env', 'models/model.bin', 'data/database.bin'):
         assert (root / name).read_bytes() == b'preserve'

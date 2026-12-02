@@ -19,7 +19,7 @@ def test_fresh_source_clones_locally(tmp_path, checkout):
     root = tmp_path / 'fresh-runtime'
     assert refresh(root, upstream) == git(upstream, 'rev-parse', 'HEAD')
     assert git(root, 'remote', 'get-url', 'origin') == str(upstream)
-    assert git(root, 'branch', '--show-current') == 'dev'
+    assert git(root, 'branch', '--show-current') == 'main'
 
 def test_refresh_preserves_ignored_runtime_files(checkout):
     root, upstream = checkout

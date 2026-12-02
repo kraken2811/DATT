@@ -37,11 +37,12 @@ def set_persisted_target_selection(target_id: str, selected: bool) -> bool:
             record.reference_metadata = metadata
 
             runtime_target = target_manager.get_target(str(record.id))
-            if runtime_target is None:
+            if runtime_target is None or runtime_target.face_embedding is None:
                 te = session.scalars(
                     select(TargetEmbedding)
                     .where(TargetEmbedding.target_id == record.id)
                     .order_by(TargetEmbedding.created_at.desc())
+                    .limit(1)
                 ).first()
                 face_emb = None
                 emb_model = "adaface_ir50_ms1mv2"

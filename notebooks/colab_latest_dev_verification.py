@@ -23,7 +23,7 @@ RESULT = {'runtime_accessible': Path('/content').is_dir(), 'stages': {},
 # API mode never activates camera feeds. No GPU processing or paid API calls in these cells.
 PORT = 8501
 MODE = 'api'
-# Required: fill in the reviewed commit AFTER it is approved and published to origin/dev.
+# Required: fill in the reviewed commit AFTER it is approved and published to origin/main.
 # A fetched branch that differs from this exact revision cannot stop or deploy a service.
 APPROVED_SOURCE_COMMIT = None
 # Leave False until the DBA has verified the database/schema and a usable recovery point.
@@ -153,18 +153,18 @@ print(json.dumps(r))'''], timeout=90)
 
 stage('environment', inspect_runtime)
 
-# %% 2. Inspect and safely synchronize actual latest remote dev. Never use the Drive Git mirror.
+# %% 2. Inspect and safely synchronize actual latest remote main. Never use the Drive Git mirror.
 def sync_source():
     require(passed('environment'), 'ENVIRONMENT_INSPECTION_REQUIRED')
     require(isinstance(APPROVED_SOURCE_COMMIT, str) and re.fullmatch(r'[0-9a-f]{40}', APPROVED_SOURCE_COMMIT),
-            'APPROVED_COMMIT_REQUIRED; review local fixes before publishing to dev')
+            'APPROVED_COMMIT_REQUIRED; review local fixes before publishing to main')
     if not ROOT.exists():
-        advertised = command(['git', 'ls-remote', REMOTE, 'refs/heads/dev'], cwd='/content')
+        advertised = command(['git', 'ls-remote', REMOTE, 'refs/heads/main'], cwd='/content')
         require(advertised.returncode == 0 and advertised.stdout.split()
                 and advertised.stdout.split()[0] == APPROVED_SOURCE_COMMIT,
-                'REMOTE_DEV_NOT_APPROVED; no clone or service change performed')
+                'REMOTE_MAIN_NOT_APPROVED; no clone or service change performed')
         require(not occupied(8000) and not occupied(PORT), 'UNKNOWN_LISTENER; not stopped')
-        r = command(['git', 'clone', '--branch', 'dev', REMOTE, str(ROOT)], cwd='/content', timeout=180)
+        r = command(['git', 'clone', '--branch', 'main', REMOTE, str(ROOT)], cwd='/content', timeout=180)
         require(r.returncode == 0, 'CLONE_FAILED; inspect partial checkout manually')
         RESULT['previous_commit'] = 'NO_CHECKOUT'
     else:
@@ -181,13 +181,13 @@ def sync_source():
         if dirty:
             print('LOCAL_CHANGES_PRESERVED:\n' + dirty)
             raise Blocked('DIRTY_CHECKOUT; resolve tracked/untracked changes before sync')
-        git('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
-        target = git('rev-parse', 'origin/dev')
+        git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+        target = git('rev-parse', 'origin/main')
         RESULT['latest_remote_dev'] = target
-        require(target == APPROVED_SOURCE_COMMIT, 'REMOTE_DEV_NOT_APPROVED; owned service and checkout preserved')
+        require(target == APPROVED_SOURCE_COMMIT, 'REMOTE_MAIN_NOT_APPROVED; owned service and checkout preserved')
         ancestor = command(['git', 'merge-base', '--is-ancestor', 'HEAD', target], cwd=ROOT)
         require(ancestor.returncode == 0, 'NON_FAST_FORWARD; local commits preserved')
-        if git('rev-parse', 'HEAD') != target or git('branch', '--show-current') != 'dev':
+        if git('rev-parse', 'HEAD') != target or git('branch', '--show-current') != 'main':
             # Existing process manager validates PID, creation time, command and random token.
             _, fields = cli('status')
             if fields.get('status') == 'RUNNING':
@@ -201,13 +201,13 @@ def sync_source():
             ns = {'Path': Path, 'subprocess': subprocess, 'sys': sys}
             exec(compile(ast.Module(body=[fn], type_ignores=[]), '<existing-refresh-source>', 'exec'), ns)
             ns['refresh_source'](ROOT, REMOTE)
-    git('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
-    RESULT['latest_remote_dev'] = git('rev-parse', 'origin/dev')
+    git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+    RESULT['latest_remote_dev'] = git('rev-parse', 'origin/main')
     RESULT['source_commit'] = git('rev-parse', 'HEAD')
     RESULT['dirty_working_tree'] = bool(git('status', '--short'))
     require(RESULT['latest_remote_dev'] == APPROVED_SOURCE_COMMIT, 'REMOTE_MOVED_FROM_APPROVED_COMMIT; deployment blocked')
     require(RESULT['source_commit'] == RESULT['latest_remote_dev'], 'REMOTE_MOVED; rerun sync before deployment')
-    require(git('branch', '--show-current') == 'dev', 'DEV_BRANCH_REQUIRED')
+    require(git('branch', '--show-current') == 'main', 'MAIN_BRANCH_REQUIRED')
     modules = ('src/agent/face_history.py', 'src/agent/vehicle_history.py', 'src/agent/conversations.py',
                'src/agent/tools/analytics.py', 'src/agent/tools/alerts.py', 'src/agent/tools/notifications.py',
                'src/agent/tools/reports.py', 'src/agent/security.py', 'src/agent/tools/notification_queries.py',
@@ -468,8 +468,8 @@ def start_application():
     require(not git('status', '--short'), 'CHECKOUT_CHANGED_AFTER_TESTS; deployment blocked')
     require(git('rev-parse', 'HEAD') == RESULT.get('source_commit') == APPROVED_SOURCE_COMMIT,
             'SOURCE_CHANGED_AFTER_TESTS; deployment blocked')
-    git('fetch', 'origin', 'refs/heads/dev:refs/remotes/origin/dev')
-    require(git('rev-parse', 'origin/dev') == APPROVED_SOURCE_COMMIT,
+    git('fetch', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+    require(git('rev-parse', 'origin/main') == APPROVED_SOURCE_COMMIT,
             'REMOTE_MOVED_AFTER_TESTS; rerun review and verification')
     # Current doctor invokes storage-check (random owned object) and cv-check; it does not activate video sources.
     code, doctor = cli('doctor', timeout=240)
